@@ -1,7 +1,14 @@
 import uuid
+from decimal import Decimal
+from http import HTTPStatus
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from services.orders.db import ProductRow, get_session
+from services.orders.repository import ProductRepository
 
 
 class Product(BaseModel):
@@ -10,7 +17,7 @@ class Product(BaseModel):
 
 
 class OrderItem(BaseModel):
-    product_id: str
+    product_id: int
     quantity: int
 
 
@@ -19,16 +26,37 @@ class Order(BaseModel):
 
 
 app = FastAPI()
-products: dict[str, Product] = {}
+
+
+@app.exception_handler(HTTPException)
+async def problem_details(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "type": "about:blank",
+            "title": HTTPStatus(exc.status_code).phrase,
+            "status": exc.status_code,
+            "detail": exc.detail,
+        },
+        media_type="application/problem+json",
+    )
+
+
 orders: dict[str, Order] = {}
-
-
-def get_product_store() -> dict[str, Product]:
-    return products
 
 
 def get_order_store() -> dict[str, Order]:
     return orders
+
+
+def get_product_repository(
+    session: Session = Depends(get_session),
+) -> ProductRepository:
+    return ProductRepository(session)
+
+
+def product_out(p: ProductRow) -> dict:
+    return {"id": p.id, "name": p.name, "unit_price": float(p.unit_price)}
 
 
 @app.get("/health")
@@ -39,64 +67,54 @@ def health():
 @app.post("/products", status_code=status.HTTP_201_CREATED)
 def create_product(
     product: Product,
-    store: dict[str, Product] = Depends(get_product_store),
+    repo: ProductRepository = Depends(get_product_repository),
 ):
-    for existing in store.values():
-        if existing.name == product.name:
-            raise HTTPException(status_code=409, detail="Product name already exists")
-    product_id = str(uuid.uuid4())
-    store[product_id] = product
-    return {"id": product_id, **product.model_dump()}
-
-
-@app.get("/products", status_code=status.HTTP_200_OK)
-def list_products(store: dict[str, Product] = Depends(get_product_store)):
-    return [
-        {"id": product_id, **product.model_dump()}
-        for product_id, product in store.items()
-    ]
+    if repo.get_by_name(product.name) is not None:
+        raise HTTPException(status_code=409, detail="Product name already exists")
+    row = ProductRow(name=product.name, unit_price=Decimal(str(product.unit_price)))
+    return product_out(repo.create_product(row))
 
 
 @app.get("/products/{product_id}", status_code=status.HTTP_200_OK)
 def get_product(
-    product_id: str,
-    store: dict[str, Product] = Depends(get_product_store),
+    product_id: int,
+    repo: ProductRepository = Depends(get_product_repository),
 ):
-    if product_id not in store:
+    p = repo.get_product(product_id)
+    if p is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    return {"id": product_id, **store[product_id].model_dump()}
+    return product_out(p)
 
 
 @app.put("/products/{product_id}", status_code=status.HTTP_200_OK)
 def update_product(
-    product_id: str,
+    product_id: int,
     product: Product,
-    store: dict[str, Product] = Depends(get_product_store),
+    repo: ProductRepository = Depends(get_product_repository),
 ):
-    if product_id not in store:
+    p = repo.update_product(product_id, product.name, Decimal(str(product.unit_price)))
+    if p is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    store[product_id] = product
-    return {"id": product_id, **product.model_dump()}
+    return product_out(p)
 
 
 @app.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_product(
-    product_id: str,
-    store: dict[str, Product] = Depends(get_product_store),
+    product_id: int,
+    repo: ProductRepository = Depends(get_product_repository),
 ):
-    if product_id not in store:
+    if not repo.delete_product(product_id):
         raise HTTPException(status_code=404, detail="Product not found")
-    del store[product_id]
 
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED)
 def create_order(
     order: Order,
-    product_store: dict[str, Product] = Depends(get_product_store),
+    repo: ProductRepository = Depends(get_product_repository),
     order_store: dict[str, Order] = Depends(get_order_store),
 ):
     for item in order.items:
-        if item.product_id not in product_store:
+        if repo.get_product(item.product_id) is None:
             raise HTTPException(
                 status_code=404,
                 detail=f"Product {item.product_id} not found",
@@ -114,3 +132,13 @@ def get_order(
     if order_id not in store:
         raise HTTPException(status_code=404, detail="Order not found")
     return {"id": order_id, **store[order_id].model_dump()}
+
+
+@app.get("/products", status_code=status.HTTP_200_OK)
+def list_products(
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    name: str | None = None,
+    repo: ProductRepository = Depends(get_product_repository),
+):
+    return [product_out(p) for p in repo.list_products_page(page, size, name)]

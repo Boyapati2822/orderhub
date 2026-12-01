@@ -1,12 +1,58 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from services.orders.main import app, orders, products
+from services.orders.main import app, get_product_repository, orders
+
+
+class FakeProductRepository:
+    def __init__(self):
+        self.rows = {}
+        self.next_id = 1
+
+    def get_by_name(self, name):
+        return next((row for row in self.rows.values() if row.name == name), None)
+
+    def get_product(self, product_id):
+        return self.rows.get(product_id)
+
+    def create_product(self, product):
+        product.id = self.next_id
+        self.rows[self.next_id] = product
+        self.next_id += 1
+        return product
+
+    def list_products(self):
+        return list(self.rows.values())
+
+    def update_product(self, product_id, name, unit_price):
+        row = self.rows.get(product_id)
+        if row is None:
+            return None
+        row.name = name
+        row.unit_price = unit_price
+        return row
+
+    def delete_product(self, product_id):
+        return self.rows.pop(product_id, None) is not None
+
+    def list_products_page(self, page, size, name=None):
+        rows = sorted(self.rows.values(), key=lambda r: r.id)
+        if name is not None:
+            rows = [r for r in rows if name in r.name]
+        start = (page - 1) * size
+        return rows[start : start + size]
 
 
 @pytest.fixture(autouse=True)
-def clear_stores():
-    products.clear()
+def fake_repo():
+    repo = FakeProductRepository()
+    app.dependency_overrides[get_product_repository] = lambda: repo
+    yield repo
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def clear_orders():
     orders.clear()
     yield
 
@@ -65,7 +111,7 @@ def test_get_existing_product_returns_200(client):
 
 
 def test_get_missing_product_returns_404(client):
-    response = client.get("/products/does-not-exist")
+    response = client.get("/products/999")
     assert response.status_code == 404
 
 
@@ -79,9 +125,7 @@ def test_update_product_returns_200(client):
 
 
 def test_update_missing_product_returns_404(client):
-    response = client.put(
-        "/products/does-not-exist", json={"name": "Gadget", "unit_price": 12.0}
-    )
+    response = client.put("/products/999", json={"name": "Gadget", "unit_price": 12.0})
     assert response.status_code == 404
 
 
@@ -89,6 +133,11 @@ def test_delete_product_returns_204_then_404(client):
     product_id = create_product(client)
     assert client.delete(f"/products/{product_id}").status_code == 204
     assert client.get(f"/products/{product_id}").status_code == 404
+
+
+def test_delete_missing_product_returns_404(client):
+    response = client.delete("/products/999")
+    assert response.status_code == 404
 
 
 def test_create_order_returns_201(client):
@@ -102,7 +151,7 @@ def test_create_order_returns_201(client):
 
 def test_create_order_with_unknown_product_returns_404(client):
     response = client.post(
-        "/orders", json={"items": [{"product_id": "nope", "quantity": 1}]}
+        "/orders", json={"items": [{"product_id": 999, "quantity": 1}]}
     )
     assert response.status_code == 404
 
@@ -116,6 +165,17 @@ def test_get_order_returns_200_then_404_for_missing(client):
     assert client.get("/orders/does-not-exist").status_code == 404
 
 
-def test_delete_missing_product_returns_404(client):
-    response = client.delete("/products/does-not-exist")
+def test_list_products_pagination_returns_one_page(client):
+    for name in ["A", "B", "C"]:
+        create_product(client, name)
+    response = client.get("/products", params={"page": 2, "size": 2})
+    assert response.status_code == 200
+    assert [p["name"] for p in response.json()] == ["C"]
+
+
+def test_404_uses_problem_details(client):
+    response = client.get("/products/999")
     assert response.status_code == 404
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["status"] == 404
+    assert response.json()["title"] == "Not Found"

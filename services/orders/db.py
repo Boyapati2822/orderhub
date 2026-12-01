@@ -3,13 +3,14 @@ from decimal import Decimal
 
 from dotenv import load_dotenv
 from sqlalchemy import ForeignKey, Numeric, create_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 load_dotenv()
 
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 engine = create_engine(DATABASE_URL)
+SessionLocal = sessionmaker(bind=engine)
 
 
 class Base(DeclarativeBase):
@@ -41,3 +42,8 @@ class OrderItemRow(Base):
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     quantity: Mapped[int]
+
+
+def get_session():
+    with SessionLocal() as session:
+        yield session
