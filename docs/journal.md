@@ -28,3 +28,6 @@ Ran Postgres 16 with pgvector in Docker. Wrote the schema for customers, product
 
 ## Day 7: SQLAlchemy models and Alembic migrations
 Mapped the four tables (products, customers, orders, order_items) to SQLAlchemy 2 classes in services/orders/db.py. Created two Alembic migrations and applied them to the orderhub_orm database. Money uses Numeric(10,2), not float, because float cannot store decimal currency amounts exactly. The database URL comes from the DATABASE_URL value in the .env file, read by load_dotenv().
+
+## Day 8: Postgres persistence in the API
+Product routes now read and write Postgres through ProductRepository. Tests use a fake repository, so they don't touch the database. Errors go through one Problem Details handler. Open question: should commit() move from the repository to the service layer?
