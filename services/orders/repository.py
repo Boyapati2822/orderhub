@@ -1,53 +1,80 @@
-from decimal import Decimal
-
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from services.orders.db import ProductRow
+from services.orders.models import Order, OrderItem
+from services.orders.tables import OrderItemRow, OrderRow, ProductRow
 
 
 class ProductRepository:
-    def __init__(self, session: Session):
-        self.session = session
+    def __init__(self, db: Session):
+        self.db = db
 
-    def create_product(self, product: ProductRow) -> ProductRow:
-        self.session.add(product)
-        self.session.commit()
-        return product
+    def list_all(self, page: int, size: int, name: str | None = None):
+        query = self.db.query(ProductRow)
+        if name:
+            query = query.filter(ProductRow.name.ilike(f"%{name}%"))
+        query = query.order_by(ProductRow.id)
+        return query.offset((page - 1) * size).limit(size).all()
 
-    def get_product(self, product_id: int) -> ProductRow | None:
-        return self.session.get(ProductRow, product_id)
+    def get(self, id: int):
+        return self.db.get(ProductRow, id)
 
-    def get_by_name(self, name: str) -> ProductRow | None:
-        return self.session.scalar(select(ProductRow).where(ProductRow.name == name))
+    def get_by_name(self, name: str):
+        return self.db.query(ProductRow).filter(ProductRow.name == name).first()
 
-    def list_products(self) -> list[ProductRow]:
-        return list(self.session.scalars(select(ProductRow)).all())
-
-    def update_product(
-        self, product_id: int, name: str, unit_price: Decimal
-    ) -> ProductRow | None:
-        row = self.session.get(ProductRow, product_id)
-        if row is None:
-            return None
-        row.name = name
-        row.unit_price = unit_price
-        self.session.commit()
+    def create(self, name: str, unit_price):
+        row = ProductRow(name=name, unit_price=unit_price)
+        self.db.add(row)
+        self.db.commit()
+        self.db.refresh(row)
         return row
 
-    def delete_product(self, product_id: int) -> bool:
-        row = self.session.get(ProductRow, product_id)
-        if row is None:
-            return False
-        self.session.delete(row)
-        self.session.commit()
-        return True
+    def update(self, row: ProductRow, name: str, unit_price):
+        row.name = name
+        row.unit_price = unit_price
+        self.db.commit()
+        self.db.refresh(row)
+        return row
 
-    def list_products_page(
-        self, page: int, size: int, name: str | None = None
-    ) -> list[ProductRow]:
-        query = select(ProductRow)
-        if name is not None:
-            query = query.where(ProductRow.name.contains(name))
-        query = query.order_by(ProductRow.id).limit(size).offset((page - 1) * size)
-        return list(self.session.scalars(query).all())
+    def delete(self, row: ProductRow):
+        self.db.delete(row)
+        self.db.commit()
+
+
+class OrderRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def to_order(self, order_row: OrderRow) -> Order:
+        item_rows = (
+            self.db.query(OrderItemRow)
+            .filter(OrderItemRow.order_id == order_row.id)
+            .all()
+        )
+        items = [
+            OrderItem(product_id=i.product_id, quantity=i.quantity) for i in item_rows
+        ]
+        return Order(id=order_row.id, items=items)
+
+    def create(self, items: list[OrderItem]) -> Order:
+        order_row = OrderRow()
+        self.db.add(order_row)
+        self.db.flush()
+        for item in items:
+            self.db.add(
+                OrderItemRow(
+                    order_id=order_row.id,
+                    product_id=item.product_id,
+                    quantity=item.quantity,
+                )
+            )
+        self.db.commit()
+        return self.to_order(order_row)
+
+    def list_all(self) -> list[Order]:
+        return [self.to_order(row) for row in self.db.query(OrderRow).all()]
+
+    def get(self, id: int) -> Order | None:
+        row = self.db.get(OrderRow, id)
+        if row is None:
+            return None
+        return self.to_order(row)
