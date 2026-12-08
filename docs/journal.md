@@ -34,3 +34,10 @@ Product routes now read and write Postgres through ProductRepository. Tests use 
 
 ## Rebuild: clean layout from scratch (2026-12-06 to 2026-12-08)
 The old code mixed Pydantic models, table classes and database code, so I deleted it and rebuilt in plan order. Pydantic classes stay in models.py, SQLAlchemy table classes moved to tables.py, and db.py only has the engine, SessionLocal and get_db. ProductRepository and OrderRepository hold all the database code, and main.py only handles HTTP. GET /products has page, size and a name filter. Tests swap in fake repositories with dependency_overrides, so 22 tests pass without Postgres. Learned: Base.metadata.create_all only creates missing tables, while an Alembic migration can also alter existing ones and is versioned in alembic_version.
+
+## ## Day 9: integration tests with Testcontainers (2026-12-08)
+- Added Testcontainers fixtures in tests/integration/conftest.py: a session fixture starts a Postgres container, creates the tables and yields the engine; after all tests the engine is disposed and the container is stopped and removed.
+- An autouse fixture truncates the tables before each test so tests don't affect each other.
+- 7 integration tests for ProductRepository and OrderRepository run against a real database.
+- Learned: unit tests with fake repos missed a broken ilike query; the integration test caught it.
+- CI: integration tests run in a separate job that fails if coverage drops below 80%.
