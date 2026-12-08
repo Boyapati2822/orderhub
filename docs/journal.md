@@ -31,3 +31,6 @@ Mapped the four tables (products, customers, orders, order_items) to SQLAlchemy 
 
 ## Day 8: Postgres persistence in the API
 Product routes now read and write Postgres through ProductRepository. Tests use a fake repository, so they don't touch the database. Errors go through one Problem Details handler. Open question: should commit() move from the repository to the service layer?
+
+## Rebuild: clean layout from scratch (2026-12-06 to 2026-12-08)
+The old code mixed Pydantic models, table classes and database code, so I deleted it and rebuilt in plan order. Pydantic classes stay in models.py, SQLAlchemy table classes moved to tables.py, and db.py only has the engine, SessionLocal and get_db. ProductRepository and OrderRepository hold all the database code, and main.py only handles HTTP. GET /products has page, size and a name filter. Tests swap in fake repositories with dependency_overrides, so 22 tests pass without Postgres. Learned: Base.metadata.create_all only creates missing tables, while an Alembic migration can also alter existing ones and is versioned in alembic_version.

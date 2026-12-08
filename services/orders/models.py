@@ -1,38 +1,23 @@
-from dataclasses import dataclass, field
+from pydantic import BaseModel, Field
 
 
-@dataclass
-class Customer:
-    customer_id: str
+class Product(BaseModel):
+    id: int | None = None
+    name: str
+    unit_price: float = Field(gt=0)
+
+
+class Customer(BaseModel):
+    id: int | None = None
     name: str
     email: str
 
 
-@dataclass
-class Product:
-    product_id: str
-    name: str
-    unit_price: float
+class OrderItem(BaseModel):
+    product_id: int
+    quantity: int = Field(gt=0)
 
 
-@dataclass
-class OrderItem:
-    order_id: str
-    product_id: str
-    quantity: int
-
-    def __post_init__(self):
-        if self.quantity <= 0:
-            raise ValueError("Quantity must be greater than zero")
-
-
-@dataclass
-class Order:
-    order_id: str
-    customer_id: str
-    items: list[OrderItem] = field(default_factory=list)
-
-    def total(self, products: dict[str, Product]) -> float:
-        return sum(
-            item.quantity * products[item.product_id].unit_price for item in self.items
-        )
+class Order(BaseModel):
+    id: int | None = None
+    items: list[OrderItem]
