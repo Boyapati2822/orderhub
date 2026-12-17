@@ -231,3 +231,18 @@ def test_get_product_etag_returns_304():
     etag = first.headers["etag"]
     second = client.get("/products/1", headers={"If-None-Match": etag})
     assert second.status_code == 304
+
+
+def test_create_order_same_idempotency_key_creates_once():
+    first = client.post(
+        "/orders",
+        json={"items": [{"product_id": 1, "quantity": 2}]},
+        headers={"Idempotency-Key": "abc-123"},
+    )
+    second = client.post(
+        "/orders",
+        json={"items": [{"product_id": 1, "quantity": 2}]},
+        headers={"Idempotency-Key": "abc-123"},
+    )
+    assert first.json()["id"] == second.json()["id"]
+    assert len(client.get("/orders").json()) == 1

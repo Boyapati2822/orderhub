@@ -1,7 +1,7 @@
 import hashlib
 from http import HTTPStatus
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -104,15 +104,28 @@ def delete_product(id: int, repo: ProductRepository = Depends(get_product_repo))
 @app.post("/orders", status_code=201)
 def create_order(
     order: Order,
+    idempotency_key: str | None = Header(None),
     products: ProductRepository = Depends(get_product_repo),
     orders: OrderRepository = Depends(get_order_repo),
 ):
+    if idempotency_key:
+        saved = cache.get_idempotency(idempotency_key)
+        if saved is not None:
+            return Response(
+                content=saved, media_type="application/json", status_code=201
+            )
     for item in order.items:
         if products.get(item.product_id) is None:
             raise HTTPException(
                 status_code=404, detail=f"Product {item.product_id} not found"
             )
-    return orders.create(order.items)
+    created = orders.create(order.items)
+    if idempotency_key:
+        cache.set_idempotency(
+            idempotency_key,
+            Order.model_validate(created, from_attributes=True).model_dump_json(),
+        )
+    return created
 
 
 @app.get("/orders")

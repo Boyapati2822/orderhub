@@ -17,3 +17,11 @@ def set_product(id, value):
 
 def delete_product(id: int):
     redis_client.delete(f"product:{id}")
+
+
+def get_idempotency(key: str):
+    return redis_client.get(f"idempotency:{key}")
+
+
+def set_idempotency(key: str, value: str):
+    redis_client.set(f"idempotency:{key}", value, ex=86400)
