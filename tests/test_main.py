@@ -1,8 +1,23 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from services.orders import cache
 from services.orders.main import app, get_order_repo, get_product_repo
 from services.orders.models import Order, Product
+
+
+class FakeRedis:
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def set(self, key, value, ex=None):
+        self.data[key] = value
+
+    def delete(self, key):
+        self.data.pop(key, None)
 
 
 class FakeProductRepository:
@@ -67,7 +82,8 @@ class FakeOrderRepository:
 
 
 @pytest.fixture(autouse=True)
-def fake_repos():
+def fake_repos(monkeypatch):
+    monkeypatch.setattr(cache, "redis_client", FakeRedis())
     product_repo = FakeProductRepository()
     order_repo = FakeOrderRepository()
     app.dependency_overrides[get_product_repo] = lambda: product_repo
@@ -203,3 +219,8 @@ def test_list_orders():
     client.post("/orders", json={"items": [{"product_id": 1, "quantity": 2}]})
     response = client.get("/orders")
     assert len(response.json()) == 1
+
+
+def test_get_product_stores_in_cache():
+    client.get("/products/1")
+    assert "product:1" in cache.redis_client.data

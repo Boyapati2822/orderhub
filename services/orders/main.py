@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from services.orders import cache
 from services.orders.db import get_db
 from services.orders.models import Order, Product
 from services.orders.repository import OrderRepository, ProductRepository
@@ -59,9 +60,15 @@ def get_products(
 
 @app.get("/products/{id}")
 def get_product(id: int, repo: ProductRepository = Depends(get_product_repo)):
+    cached = cache.get_product(id)
+    if cached is not None:
+        return Product.model_validate_json(cached)
     row = repo.get(id)
     if row is None:
         raise HTTPException(status_code=404, detail="Product not found")
+    cache.set_product(
+        id, Product.model_validate(row, from_attributes=True).model_dump_json()
+    )
     return row
 
 
@@ -72,7 +79,9 @@ def update_product(
     row = repo.get(id)
     if row is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    return repo.update(row, product.name, product.unit_price)
+    updated = repo.update(row, product.name, product.unit_price)
+    cache.delete_product(id)
+    return updated
 
 
 @app.delete("/products/{id}", status_code=204)
@@ -81,6 +90,7 @@ def delete_product(id: int, repo: ProductRepository = Depends(get_product_repo))
     if row is None:
         raise HTTPException(status_code=404, detail="Product not found")
     repo.delete(row)
+    cache.delete_product(id)
 
 
 @app.post("/orders", status_code=201)
