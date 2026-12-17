@@ -1,7 +1,16 @@
 import hashlib
 from http import HTTPStatus
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -11,6 +20,7 @@ from services.orders.models import Order, Product
 from services.orders.repository import OrderRepository, ProductRepository
 
 app = FastAPI()
+v1 = APIRouter(prefix="/v1")
 
 
 def make_etag(body: str) -> str:
@@ -44,7 +54,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/products", status_code=201)
+@v1.post("/products", status_code=201)
 def create_product(
     product: Product, repo: ProductRepository = Depends(get_product_repo)
 ):
@@ -53,7 +63,7 @@ def create_product(
     return repo.create(product.name, product.unit_price)
 
 
-@app.get("/products")
+@v1.get("/products")
 def get_products(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
@@ -63,7 +73,7 @@ def get_products(
     return repo.list_all(page, size, name)
 
 
-@app.get("/products/{id}")
+@v1.get("/products/{id}")
 def get_product(
     id: int, request: Request, repo: ProductRepository = Depends(get_product_repo)
 ):
@@ -80,7 +90,7 @@ def get_product(
     return Response(content=body, media_type="application/json", headers={"ETag": etag})
 
 
-@app.put("/products/{id}")
+@v1.put("/products/{id}")
 def update_product(
     id: int, product: Product, repo: ProductRepository = Depends(get_product_repo)
 ):
@@ -92,7 +102,7 @@ def update_product(
     return updated
 
 
-@app.delete("/products/{id}", status_code=204)
+@v1.delete("/products/{id}", status_code=204)
 def delete_product(id: int, repo: ProductRepository = Depends(get_product_repo)):
     row = repo.get(id)
     if row is None:
@@ -101,7 +111,7 @@ def delete_product(id: int, repo: ProductRepository = Depends(get_product_repo))
     cache.delete_product(id)
 
 
-@app.post("/orders", status_code=201)
+@v1.post("/orders", status_code=201)
 def create_order(
     order: Order,
     idempotency_key: str | None = Header(None),
@@ -128,14 +138,17 @@ def create_order(
     return created
 
 
-@app.get("/orders")
+@v1.get("/orders")
 def get_orders(orders: OrderRepository = Depends(get_order_repo)):
     return orders.list_all()
 
 
-@app.get("/orders/{id}")
+@v1.get("/orders/{id}")
 def get_order(id: int, orders: OrderRepository = Depends(get_order_repo)):
     order = orders.get(id)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
+
+
+app.include_router(v1)
