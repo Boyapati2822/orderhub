@@ -1,6 +1,7 @@
+import hashlib
 from http import HTTPStatus
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,10 @@ from services.orders.models import Order, Product
 from services.orders.repository import OrderRepository, ProductRepository
 
 app = FastAPI()
+
+
+def make_etag(body: str) -> str:
+    return '"' + hashlib.sha256(body.encode()).hexdigest() + '"'
 
 
 def get_product_repo(db: Session = Depends(get_db)) -> ProductRepository:
@@ -59,17 +64,20 @@ def get_products(
 
 
 @app.get("/products/{id}")
-def get_product(id: int, repo: ProductRepository = Depends(get_product_repo)):
-    cached = cache.get_product(id)
-    if cached is not None:
-        return Product.model_validate_json(cached)
-    row = repo.get(id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Product not found")
-    cache.set_product(
-        id, Product.model_validate(row, from_attributes=True).model_dump_json()
-    )
-    return row
+def get_product(
+    id: int, request: Request, repo: ProductRepository = Depends(get_product_repo)
+):
+    body = cache.get_product(id)
+    if body is None:
+        row = repo.get(id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Product not found")
+        body = Product.model_validate(row, from_attributes=True).model_dump_json()
+        cache.set_product(id, body)
+    etag = make_etag(body)
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return Response(content=body, media_type="application/json", headers={"ETag": etag})
 
 
 @app.put("/products/{id}")

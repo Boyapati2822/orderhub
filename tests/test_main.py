@@ -224,3 +224,10 @@ def test_list_orders():
 def test_get_product_stores_in_cache():
     client.get("/products/1")
     assert "product:1" in cache.redis_client.data
+
+
+def test_get_product_etag_returns_304():
+    first = client.get("/products/1")
+    etag = first.headers["etag"]
+    second = client.get("/products/1", headers={"If-None-Match": etag})
+    assert second.status_code == 304
