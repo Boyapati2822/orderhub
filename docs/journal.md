@@ -41,3 +41,9 @@ The old code mixed Pydantic models, table classes and database code, so I delete
 - 7 integration tests for ProductRepository and OrderRepository run against a real database.
 - Learned: unit tests with fake repos missed a broken ilike query; the integration test caught it.
 - CI: integration tests run in a separate job that fails if coverage drops below 80%.
+
+## 2026-12-17 - Week 2 Day 5: caching and API robustness
+- Built: Redis cache-aside for GET /products/{id} (TTL 300s, cache deleted on PUT/DELETE); ETag + If-None-Match returning 304; Idempotency-Key on POST /orders (response saved in Redis for 24h, retries return the same order); all routes moved under /v1 with APIRouter.
+- Tests: FakeRedis monkeypatched in the autouse fixture so unit tests don't need a real Redis; 25 unit + 7 integration pass.
+- Confusing: Redis only stores strings, so Pydantic objects must be turned into JSON before saving.
+
