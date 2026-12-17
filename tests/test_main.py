@@ -1,8 +1,23 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from services.orders import cache
 from services.orders.main import app, get_order_repo, get_product_repo
 from services.orders.models import Order, Product
+
+
+class FakeRedis:
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def set(self, key, value, ex=None):
+        self.data[key] = value
+
+    def delete(self, key):
+        self.data.pop(key, None)
 
 
 class FakeProductRepository:
@@ -67,7 +82,8 @@ class FakeOrderRepository:
 
 
 @pytest.fixture(autouse=True)
-def fake_repos():
+def fake_repos(monkeypatch):
+    monkeypatch.setattr(cache, "redis_client", FakeRedis())
     product_repo = FakeProductRepository()
     order_repo = FakeOrderRepository()
     app.dependency_overrides[get_product_repo] = lambda: product_repo
@@ -86,13 +102,13 @@ def test_health():
 
 
 def test_create_product():
-    response = client.post("/products", json={"name": "Mouse", "unit_price": 25})
+    response = client.post("/v1/products", json={"name": "Mouse", "unit_price": 25})
     assert response.status_code == 201
     assert response.json() == {"id": 3, "name": "Mouse", "unit_price": 25}
 
 
 def test_create_duplicate_product_returns_409():
-    response = client.post("/products", json={"name": "phone", "unit_price": 15})
+    response = client.post("/v1/products", json={"name": "phone", "unit_price": 15})
     assert response.status_code == 409
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["title"] == "Conflict"
@@ -107,99 +123,126 @@ def test_create_duplicate_product_returns_409():
     ],
 )
 def test_create_product_invalid_returns_422(body):
-    response = client.post("/products", json=body)
+    response = client.post("/v1/products", json=body)
     assert response.status_code == 422
 
 
 def test_list_products():
-    response = client.get("/products")
+    response = client.get("/v1/products")
     assert response.status_code == 200
     names = [p["name"] for p in response.json()]
     assert names == ["phone", "Laptop"]
 
 
 def test_list_products_page_size():
-    response = client.get("/products?page=2&size=1")
+    response = client.get("/v1/products?page=2&size=1")
     assert [p["name"] for p in response.json()] == ["Laptop"]
 
 
 def test_list_products_name_filter():
-    response = client.get("/products?name=PHO")
+    response = client.get("/v1/products?name=PHO")
     assert [p["name"] for p in response.json()] == ["phone"]
 
 
 def test_list_products_page_zero_returns_422():
-    response = client.get("/products?page=0")
+    response = client.get("/v1/products?page=0")
     assert response.status_code == 422
 
 
 def test_get_product():
-    response = client.get("/products/1")
+    response = client.get("/v1/products/1")
     assert response.status_code == 200
     assert response.json()["name"] == "phone"
 
 
 def test_get_missing_product_returns_404():
-    response = client.get("/products/99")
+    response = client.get("/v1/products/99")
     assert response.status_code == 404
     assert response.json()["title"] == "Not Found"
 
 
 def test_update_product():
-    response = client.put("/products/1", json={"name": "phone", "unit_price": 20})
+    response = client.put("/v1/products/1", json={"name": "phone", "unit_price": 20})
     assert response.status_code == 200
     assert response.json()["unit_price"] == 20
 
 
 def test_update_missing_product_returns_404():
-    response = client.put("/products/99", json={"name": "x", "unit_price": 1})
+    response = client.put("/v1/products/99", json={"name": "x", "unit_price": 1})
     assert response.status_code == 404
 
 
 def test_delete_product():
-    response = client.delete("/products/1")
+    response = client.delete("/v1/products/1")
     assert response.status_code == 204
-    assert client.get("/products/1").status_code == 404
+    assert client.get("/v1/products/1").status_code == 404
 
 
 def test_delete_missing_product_returns_404():
-    response = client.delete("/products/99")
+    response = client.delete("/v1/products/99")
     assert response.status_code == 404
 
 
 def test_create_order():
     body = {"items": [{"product_id": 1, "quantity": 2}]}
-    response = client.post("/orders", json=body)
+    response = client.post("/v1/orders", json=body)
     assert response.status_code == 201
     assert response.json() == {"id": 1, "items": [{"product_id": 1, "quantity": 2}]}
 
 
 def test_create_order_unknown_product_returns_404():
     body = {"items": [{"product_id": 99, "quantity": 1}]}
-    response = client.post("/orders", json=body)
+    response = client.post("/v1/orders", json=body)
     assert response.status_code == 404
     assert response.json()["detail"] == "Product 99 not found"
 
 
 def test_create_order_quantity_zero_returns_422():
     body = {"items": [{"product_id": 1, "quantity": 0}]}
-    response = client.post("/orders", json=body)
+    response = client.post("/v1/orders", json=body)
     assert response.status_code == 422
 
 
 def test_get_order():
-    client.post("/orders", json={"items": [{"product_id": 1, "quantity": 2}]})
-    response = client.get("/orders/1")
+    client.post("/v1/orders", json={"items": [{"product_id": 1, "quantity": 2}]})
+    response = client.get("/v1/orders/1")
     assert response.status_code == 200
     assert response.json()["id"] == 1
 
 
 def test_get_missing_order_returns_404():
-    response = client.get("/orders/99")
+    response = client.get("/v1/orders/99")
     assert response.status_code == 404
 
 
 def test_list_orders():
-    client.post("/orders", json={"items": [{"product_id": 1, "quantity": 2}]})
-    response = client.get("/orders")
+    client.post("/v1/orders", json={"items": [{"product_id": 1, "quantity": 2}]})
+    response = client.get("/v1/orders")
     assert len(response.json()) == 1
+
+
+def test_get_product_stores_in_cache():
+    client.get("/v1/products/1")
+    assert "product:1" in cache.redis_client.data
+
+
+def test_get_product_etag_returns_304():
+    first = client.get("/v1/products/1")
+    etag = first.headers["etag"]
+    second = client.get("/v1/products/1", headers={"If-None-Match": etag})
+    assert second.status_code == 304
+
+
+def test_create_order_same_idempotency_key_creates_once():
+    first = client.post(
+        "/v1/orders",
+        json={"items": [{"product_id": 1, "quantity": 2}]},
+        headers={"Idempotency-Key": "abc-123"},
+    )
+    second = client.post(
+        "/v1/orders",
+        json={"items": [{"product_id": 1, "quantity": 2}]},
+        headers={"Idempotency-Key": "abc-123"},
+    )
+    assert first.json()["id"] == second.json()["id"]
+    assert len(client.get("/orders").json()) == 1
