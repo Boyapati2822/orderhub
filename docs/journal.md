@@ -47,3 +47,8 @@ The old code mixed Pydantic models, table classes and database code, so I delete
 - Tests: FakeRedis monkeypatched in the autouse fixture so unit tests don't need a real Redis; 25 unit + 7 integration pass.
 - Confusing: Redis only stores strings, so Pydantic objects must be turned into JSON before saving.
 
+## Week 3 Day 1: Docker (2026-12-19)
+
+-Built: .dockerignore and a multi-stage Dockerfile for orders-service (services/orders/Dockerfile). Stage 1 installs dependencies with uv; stage 2 is a clean python:3.11-slim that copies only the code and .venv, runs as a non-root user (appuser), and has a HEALTHCHECK on /health.
+-Image size: naive single-stage 459MB -> multi-stage 59.7MB.
+-Learned: inside a container uvicorn must bind to 0.0.0.0; with 127.0.0.1 the browser got "connection reset". Copying uv.lock before the code keeps the dependency install cached.
