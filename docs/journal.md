@@ -52,3 +52,10 @@ The old code mixed Pydantic models, table classes and database code, so I delete
 -Built: .dockerignore and a multi-stage Dockerfile for orders-service (services/orders/Dockerfile). Stage 1 installs dependencies with uv; stage 2 is a clean python:3.11-slim that copies only the code and .venv, runs as a non-root user (appuser), and has a HEALTHCHECK on /health.
 -Image size: naive single-stage 459MB -> multi-stage 59.7MB.
 -Learned: inside a container uvicorn must bind to 0.0.0.0; with 127.0.0.1 the browser got "connection reset". Copying uv.lock before the code keeps the dependency install cached.
+
+## Week 3 Day 2: Docker Compose + Makefile (2026-12-19)
+
+* Built: deploy/compose/docker-compose.yml with db (pgvector pg16), redis (redis:7) and orders (built from services/orders/Dockerfile). db and redis have healthchecks; orders uses depends_on with condition service_healthy, and its command runs alembic upgrade head before uvicorn.
+* Makefile at repo root: make up, make down, make test (32 tests pass).
+* Learned: Compose creates a default network, so services reach each other by service name (db:5432, redis:6379). The pgdata named volume kept product 1 after make down / make up.
+* Confused by: Makefile commands must be indented with a Tab; PyCharm inserted spaces, giving "missing separator".
