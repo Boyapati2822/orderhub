@@ -5,6 +5,7 @@ RUN pip install uv && uv sync --frozen --no-dev --no-install-project
 COPY . .
 
 FROM python:3.11-slim
+RUN pip uninstall -y setuptools wheel
 RUN useradd --create-home appuser
 WORKDIR /orderservice
 COPY --from=builder --chown=appuser /orderservice /orderservice

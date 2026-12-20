@@ -59,3 +59,10 @@ The old code mixed Pydantic models, table classes and database code, so I delete
 * Makefile at repo root: make up, make down, make test (32 tests pass).
 * Learned: Compose creates a default network, so services reach each other by service name (db:5432, redis:6379). The pgdata named volume kept product 1 after make down / make up.
 * Confused by: Makefile commands must be indented with a Tab; PyCharm inserted spaces, giving "missing separator".
+
+## Week 3 Day 3: GitHub Actions in depth (2026-12-20)
+
+* Built: .github/workflows/image.yml builds the orders image, scans it with Trivy (CRITICAL/HIGH, fails the job), and on push to main logs in to ghcr.io with GITHUB_TOKEN and pushes ghcr.io/boyapati2822/orderhub-orders:<commit SHA>. On PRs it only builds and scans.
+* ci.yml: uv dependency cache (enable-cache on setup-uv).
+* Dependabot weekly for uv, docker and github-actions; CodeQL default setup enabled for Python and Actions.
+* Learned: permissions sets what the per-run GITHUB_TOKEN can do (packages: write to push); `if: github.event_name == 'push'` skips the push on PRs.
