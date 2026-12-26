@@ -66,3 +66,10 @@ The old code mixed Pydantic models, table classes and database code, so I delete
 * ci.yml: uv dependency cache (enable-cache on setup-uv).
 * Dependabot weekly for uv, docker and github-actions; CodeQL default setup enabled for Python and Actions.
 * Learned: permissions sets what the per-run GITHUB_TOKEN can do (packages: write to push); `if: github.event_name == 'push'` skips the push on PRs.
+
+## W3D4: Kubernetes with kind (2026-12-26)
+- Created a local Kubernetes cluster with kind.
+- Wrote YAML files in deploy/k8s/ to run Postgres, Redis and the orders API in the cluster.
+- Opened the API on my Mac with kubectl port-forward. Health check and products worked.
+- Problem: the image from GitHub was built for Intel/AMD chips (amd64), but my Mac is arm64, so the pod could not pull it.
+- Fix: built the image on my Mac and copied it into the cluster with `kind load docker-image`.
