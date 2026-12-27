@@ -38,9 +38,24 @@ spec:
                 name: orders
             - secretRef:
                 name: orders
-          command:  ["sh", "-c", "/orderservice/.venv/bin/alembic upgrade head && /orderservice/.venv/bin/uvicorn services.orders.main:app --host 0.0.0.0 --port 8000"]
+          command:  ["sh", "-c", "/orderservice/.venv/bin/alembic upgrade head && exec /orderservice/.venv/bin/uvicorn services.orders.main:app --host 0.0.0.0 --port 8000"]
           ports:
             - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
 ---
 apiVersion: v1
 kind: Service

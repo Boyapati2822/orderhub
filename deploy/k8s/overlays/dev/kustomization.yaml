@@ -1,0 +1,5 @@
+resources:
+  - ../../base
+replicas:
+  - name: orders
+    count: 2
