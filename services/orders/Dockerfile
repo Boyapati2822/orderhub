@@ -1,10 +1,10 @@
-FROM python:3.11-slim AS builder
+FROM python:3.15-slim AS builder
 WORKDIR /orderservice
 COPY pyproject.toml uv.lock ./
 RUN pip install uv && uv sync --frozen --no-dev --no-install-project
 COPY . .
 
-FROM python:3.11-slim
+FROM python:3.15-slim
 RUN pip uninstall -y setuptools wheel
 RUN useradd --create-home appuser
 WORKDIR /orderservice
