@@ -73,3 +73,16 @@ The old code mixed Pydantic models, table classes and database code, so I delete
 - Opened the API on my Mac with kubectl port-forward. Health check and products worked.
 - Problem: the image from GitHub was built for Intel/AMD chips (amd64), but my Mac is arm64, so the pod could not pull it.
 - Fix: built the image on my Mac and copied it into the cluster with `kind load docker-image`.
+
+Week 3 Day 5: probes, limits, ingress, Kustomize (2026-12-27)
+
+* Added exec before uvicorn so the pod stops in 1 s instead of 30 s.
+* Added readiness and liveness probes on /health.
+* Added CPU and memory limits to orders.
+* Installed the nginx Ingress controller and an Ingress for orders.
+* Moved the YAML to deploy/k8s/base; overlays/dev runs 2 orders pods.
+* Rolling update and rollback commands:
+  kubectl set image deployment/orders orders=ghcr.io/boyapati2822/orderhub-orders:broken -n orderhub
+  kubectl rollout status deployment/orders -n orderhub
+  kubectl rollout history deployment/orders -n orderhub
+  kubectl rollout undo deployment/orders -n orderhub

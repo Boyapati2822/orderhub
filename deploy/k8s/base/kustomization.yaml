@@ -1,0 +1,7 @@
+resources:
+  - namespace.yaml
+  - postgres-secret.yaml
+  - postgres.yaml
+  - redis.yaml
+  - orders.yaml
+  - ingress.yaml
