@@ -86,3 +86,12 @@ Week 3 Day 5: probes, limits, ingress, Kustomize (2026-12-27)
   kubectl rollout status deployment/orders -n orderhub
   kubectl rollout history deployment/orders -n orderhub
   kubectl rollout undo deployment/orders -n orderhub
+
+Week 4 Day 1: Kafka fundamentals (2026-12-29)
+
+* Added Kafka (apache/kafka 4.4.0, KRaft mode, no ZooKeeper) to Compose on port 9092.
+* Created topic orders-test with 3 partitions.
+* Producer: the same key always went to the same partition, and offsets kept growing per partition.
+* Consumer: a group saves its offsets, so a restart reads only new messages; a new group reads everything from offset 0.
+* Two consumers in one group split the 3 partitions; with 4 consumers, one got nothing.
+* Stopping a consumer: after ~45 s without heartbeats Kafka rebalanced and the idle one took over its partition.

@@ -34,6 +34,11 @@ services:
       - "8000:8000"
     command: sh -c "/orderservice/.venv/bin/alembic upgrade head && /orderservice/.venv/bin/uvicorn services.orders.main:app --host 0.0.0.0 --port 8000"
 
+  kafka:
+    image: apache/kafka:4.4.0
+    ports:
+      - "9092:9092"
+
 
 
 volumes:
