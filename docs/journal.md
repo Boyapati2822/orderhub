@@ -104,3 +104,12 @@ Week 4 Day 2: outbox pattern and order events (2026-12-30)
 * Tested live: relay stopped, Kafka stopped, and a 5 s delivery timeout. No event was lost; rows stayed unsent and were retried.
 * Delivery is at-least-once (a duplicate order.created is visible in Kafka), so the Day 3 consumer must dedup by event_id.
 * Fixed a clock bug: published_at now uses Postgres now(), like created_at.
+
+Week 4 Day 3: notification service, idempotent consumer + DLQ (2026-12-30)
+
+* New notifications table (event_id UNIQUE) + migration; consumer group "notifications" reads order-events.
+* Dedup by event_id: a redelivered event hits the UNIQUE constraint (IntegrityError) and is skipped, so no second email. Save first, email only after a successful save.
+* Manual offset commit (enable.auto.commit False), only after the message is fully handled. Auto-commit can mark a message done before it's processed.
+* Poison messages (no headers, unknown event type) go to order-events.dlq with the original key/value and an "error" header, then the offset is committed.
+* Retries: 3 tries, 2 s apart, on OperationalError (Postgres down), then DLQ. Seen live: ignoring the retry result sent an email for an unsaved event.
+* Open: if the process crashes after the save but before the email, that email is lost (fix: email provider idempotency key).
