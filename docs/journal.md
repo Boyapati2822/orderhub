@@ -95,3 +95,12 @@ Week 4 Day 1: Kafka fundamentals (2026-12-29)
 * Consumer: a group saves its offsets, so a restart reads only new messages; a new group reads everything from offset 0.
 * Two consumers in one group split the 3 partitions; with 4 consumers, one got nothing.
 * Stopping a consumer: after ~45 s without heartbeats Kafka rebalanced and the idle one took over its partition.
+
+Week 4 Day 2: outbox pattern and order events (2026-12-30)
+
+* Dual-write problem: saving to Postgres and Kafka separately can lose events. Fixed with a transactional outbox: the order change and its event row are saved in one commit.
+* order.created (in create) and order.status_changed (new PATCH /v1/orders/{id}/status) both write to the outbox table.
+* services/orders/relay.py polls unsent rows, sends them to topic order-events (key = order_id, headers event_id/event_type), and marks published_at only after the delivery callback confirms.
+* Tested live: relay stopped, Kafka stopped, and a 5 s delivery timeout. No event was lost; rows stayed unsent and were retried.
+* Delivery is at-least-once (a duplicate order.created is visible in Kafka), so the Day 3 consumer must dedup by event_id.
+* Fixed a clock bug: published_at now uses Postgres now(), like created_at.

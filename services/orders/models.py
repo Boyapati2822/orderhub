@@ -21,3 +21,7 @@ class OrderItem(BaseModel):
 class Order(BaseModel):
     id: int | None = None
     items: list[OrderItem]
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str

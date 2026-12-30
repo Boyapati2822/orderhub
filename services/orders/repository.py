@@ -1,7 +1,10 @@
+import json
+import uuid
+
 from sqlalchemy.orm import Session
 
 from services.orders.models import Order, OrderItem
-from services.orders.tables import OrderItemRow, OrderRow, ProductRow
+from services.orders.tables import OrderItemRow, OrderRow, OutboxRow, ProductRow
 
 
 class ProductRepository:
@@ -67,6 +70,18 @@ class OrderRepository:
                     quantity=item.quantity,
                 )
             )
+        payload = {
+            "order_id": order_row.id,
+            "items": [item.model_dump() for item in items],
+        }
+        self.db.add(
+            OutboxRow(
+                event_id=str(uuid.uuid4()),
+                event_type="order.created",
+                order_id=order_row.id,
+                payload=json.dumps(payload),
+            )
+        )
         self.db.commit()
         return self.to_order(order_row)
 
@@ -77,4 +92,27 @@ class OrderRepository:
         row = self.db.get(OrderRow, id)
         if row is None:
             return None
+        return self.to_order(row)
+
+    def update_order_status(self, id: int, status: str) -> Order | None:
+        row = self.db.get(OrderRow, id)
+        if row is None:
+            return None
+        current_status = row.status
+        row.status = status
+        payload = {
+            "order_id": row.id,
+            "old_status": current_status,
+            "new_status": row.status,
+        }
+        self.db.add(
+            OutboxRow(
+                event_id=str(uuid.uuid4()),
+                event_type="order.status_changed",
+                order_id=row.id,
+                payload=json.dumps(payload),
+            )
+        )
+
+        self.db.commit()
         return self.to_order(row)
