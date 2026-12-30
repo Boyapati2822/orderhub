@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from services.notifications.tables import NotificationRow  # noqa: F401
 from services.orders.db import URL
 from services.orders.tables import Base
 
