@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.11"
 dependencies = [
     "alembic>=1.20.1",
+    "confluent-kafka>=2.16.2",
     "fastapi>=0.165.0",
     "httpx>=0.28.1",
     "psycopg[binary]>=3.3.9",
@@ -30,7 +31,6 @@ package = false
 
 [dependency-groups]
 dev = [
-    "confluent-kafka>=2.16.2",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",

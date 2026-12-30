@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from services.orders import cache
 from services.orders.db import get_db
-from services.orders.models import Order, Product
+from services.orders.models import Order, OrderStatusUpdate, Product
 from services.orders.repository import OrderRepository, ProductRepository
 
 app = FastAPI()
@@ -149,6 +149,16 @@ def get_order(id: int, orders: OrderRepository = Depends(get_order_repo)):
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
+
+
+@v1.patch("/orders/{id}/status")
+def update_order(
+    id: int, body: OrderStatusUpdate, orders: OrderRepository = Depends(get_order_repo)
+):
+    order_status = orders.update_order_status(id, body.status)
+    if order_status is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order_status
 
 
 app.include_router(v1)
